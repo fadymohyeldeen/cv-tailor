@@ -1,10 +1,10 @@
 # CV Tailor
 
-A free Claude skill that tailors your CV to a job description. It only rewords. It never adds skills, numbers or experience. You get your CV back as a PDF, in your own design and with the same file name.
+A free Claude skill that makes your CV fit a job description as closely as the truth allows. It rewords your CV in the job's words, asks about each gap, and adds only what you confirm you did. You get your CV back as a PDF, in your own design and with the same file name.
 
 ![CV Tailor: match your CV to the job description](assets/readme-banner.png)
 
-Your CV says "React". The job says "React.js". The skill changes it to "React.js". That's it.
+Your CV says "React". The job says "React.js". The skill changes it to "React.js". The job wants Agile and you've worked in sprints? Say so, and it adds a line for you to approve.
 
 ## What you get
 
@@ -14,17 +14,17 @@ Match score: 21% → 71%
 
 Changes (8)      a short before/after table
 Check (1)        swaps that could change your claim, only if you say yes
-Missing (3)      what the job wants that your CV doesn't say
+Missing (3)      what the job wants that your CV doesn't say. Done any? Say so.
 
 Reply: approve all, or numbers (1, 3, 9).
 ```
 
-After you approve, it edits your original file and sends it back.
+Say which Missing items you've done, and it writes a line for each, using only what you told it, for you to approve. Then it edits your original file and sends it back.
 
 ## What it never does
 
-- Never adds a skill, tool, duty or result you didn't already list.
-- Never changes numbers, dates, job titles, your headline, company names or degrees.
+- Never adds anything you haven't confirmed. When you confirm something, it adds no numbers, tools or results you didn't give it.
+- Never changes numbers, dates, job titles, your headline, company names or degrees. A diploma stays a diploma.
 - Never makes your role bigger. "Helped build" stays "helped build".
 - Never removes anything, and never renames your file.
 - Never uses padding words like "leverage", "spearheaded" or "results-driven".

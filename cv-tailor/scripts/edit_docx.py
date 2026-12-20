@@ -4,12 +4,15 @@
 Usage:
     python edit_docx.py INPUT.docx CHANGES.json OUTPUT_DIR
 
-CHANGES.json is a list of {"find": "...", "replace": "..."} objects.
+CHANGES.json is a list of {"find": "...", "replace": "..."} swaps and
+{"after": "...", "add": "..."} new lines (added as a new paragraph after the
+one holding "after", with the same style and bullet).
 The output keeps the input file name. If LibreOffice is installed, a PDF with
 the same base name is made too. A JSON report goes to stdout.
 
 Needs python-docx (pip install python-docx).
 """
+import copy
 import json
 import os
 import shutil
@@ -59,6 +62,26 @@ def replace_in_paragraph(p, find, repl):
     return 1
 
 
+def add_after(p, text):
+    """Insert a new paragraph after p with the same paragraph style and bullet,
+    and the font of p's first run."""
+    new = copy.deepcopy(p._p)
+    for child in list(new):
+        if child.tag != docx.oxml.ns.qn("w:pPr"):
+            new.remove(child)
+    first_r = next((r._r for r in p.runs if r.text.strip()), None)
+    r = copy.deepcopy(first_r) if first_r is not None else docx.oxml.OxmlElement("w:r")
+    for child in list(r):
+        if child.tag != docx.oxml.ns.qn("w:rPr"):
+            r.remove(child)
+    t = docx.oxml.OxmlElement("w:t")
+    t.text = text
+    t.set(docx.oxml.ns.qn("xml:space"), "preserve")
+    r.append(t)
+    new.append(r)
+    p._p.addnext(new)
+
+
 def main():
     src, changes_path, out_dir = sys.argv[1], sys.argv[2], sys.argv[3]
     changes = json.load(open(changes_path, encoding="utf-8"))
@@ -66,7 +89,16 @@ def main():
     document = docx.Document(src)
     paragraphs = list(all_paragraphs(document))
     results = []
+    changes = [c for c in changes if "find" in c] + [c for c in changes if "after" in c]
     for ch in changes:
+        if "after" in ch:
+            hits = [p for p in paragraphs if ch["after"] in p.text]
+            if len(hits) != 1:
+                results.append({**ch, "status": "not_found" if not hits else "not_unique"})
+                continue
+            add_after(hits[0], ch["add"])
+            results.append({**ch, "status": "ok"})
+            continue
         hits = sum(1 for p in paragraphs if ch["find"] in p.text)
         if hits == 0:
             results.append({**ch, "status": "not_found"})

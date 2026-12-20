@@ -24,21 +24,33 @@ Match score: 21% → 71%
 
 9. "GitHub Actions" → "GitHub Actions (CI/CD)"? Only if it ran a CI/CD pipeline.
 
-**Missing (3)**
+**Missing (3): have you done any of these?**
 
-1. Agile/Scrum team experience
-2. Gathering requirements with clients
-3. Next.js (nice to have)
+10. Agile/Scrum team experience
+11. Gathering requirements with clients
+12. Next.js (nice to have)
 
-Reply: approve all, or numbers (1, 3, 9). Check items go in only if you name them.
+Reply: approve all, or numbers (1, 3, 9). For Missing, say which you've done, and where.
 
 ---
 
+The user replies: "approve all. 10: yes, at Nilecode we ran 2-week sprints. 11 and 12: no."
+
+> Match score: 21% → 79%
+>
+> **Add (1), you confirmed**
+>
+> | # | Where | New line |
+> |---|---|---|
+> | 13 | Intern, after bullet 5 | Worked in an Agile team with 2-week sprints. |
+>
+> Reply: approve all, or numbers.
+
 After "approve all", the skill edits the original file, keeps its name and design, and replies:
 
-> Done: Sara_Hassan_CV.pdf (8 of 8 changes).
-> Only wording changed. Read it before you send it.
+> Done: Sara_Hassan_CV.pdf. Match score 21% → 79%.
+> 8 reworded, 1 added that you confirmed. Read it before you send it.
 
-How the score was counted: 14 key terms in the job post. Found before: TypeScript, reusable components, unit tests with Jest (3 of 14). Found after: those plus React.js, JavaScript, Figma designs, responsive web pages, clients, PostgreSQL, Node.js (10 of 14). Not counted: CI/CD (Check), Agile/Scrum, gathering requirements, Next.js.
+How the score was counted: 14 key terms in the job post. Found before: TypeScript, reusable components, unit tests with Jest (3 of 14). Found after: those plus React.js, JavaScript, Figma designs, responsive web pages, clients, PostgreSQL, Node.js (10 of 14). Not counted: CI/CD (Check), Agile/Scrum, gathering requirements, Next.js. After the user confirmed Agile/Scrum and approved the line: 11 of 14 (79%).
 
 Note what stayed the same: "Front-End" in the job title, "reusable UI components", "mockups" in the summary, and every number, date and name.

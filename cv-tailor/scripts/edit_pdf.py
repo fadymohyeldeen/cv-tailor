@@ -4,9 +4,12 @@
 Usage:
     python edit_pdf.py INPUT.pdf CHANGES.json OUTPUT_DIR
 
-CHANGES.json is a list of {"find": "...", "replace": "..."} objects.
-Keep each "find" short: only the words that change, plus enough context to be
-unique in the CV. Each "find" must sit on one line of the PDF.
+CHANGES.json is a list of objects of two kinds:
+  {"find": "...", "replace": "..."}  swap words. Keep "find" short: the words
+      that change plus enough context to be unique. It must sit on one line.
+  {"after": "...", "add": "..."}     add a new line below the line holding
+      "after" (use the last words of the bullet it should follow). If that
+      line has a bullet, the new line gets one too. Text below moves down.
 
 The output PDF keeps the input file name. A JSON report goes to stdout, and
 before/after page images go to OUTPUT_DIR/check/ for a visual check.
@@ -166,6 +169,132 @@ def apply_change(doc, page, change, all_lines):
             "detail": "Not found on a single line. Use a shorter phrase, or it may wrap across lines."}
 
 
+def _wrap(text, font, size, width):
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        trial = (cur + " " + w).strip()
+        if font.text_length(trial, fontsize=size) <= width or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _bg_color(page, rect):
+    """Sample the background colour just inside the left edge of the area."""
+    pix = page.get_pixmap(clip=pymupdf.Rect(rect.x0 + 1, rect.y0, rect.x0 + 4, rect.y0 + 3), dpi=72)
+    if pix.width == 0 or pix.height == 0:
+        return (1, 1, 1)
+    r, g, b = pix.pixel(0, 0)[:3]
+    return (r / 255, g / 255, b / 255)
+
+
+def apply_add(doc, page, change):
+    """Add a new line (or bullet) below the line that holds `after`.
+    Text below it in the same column moves down to make room."""
+    anchor, new = change["after"], change["add"]
+    lines = [l for l, _ in page_lines(page)]
+    target = None
+    for l in lines:
+        t = "".join(c["c"] for sp in l["spans"] for c in sp["chars"])
+        if anchor in t:
+            if target is not None:
+                return {"status": "not_unique", "detail": "Anchor appears twice. Add context."}
+            target = (l, t)
+    if target is None:
+        return {"status": "not_found", "detail": "Anchor not found on a single line. Use the last words of the bullet."}
+    line, text = target
+    lb = pymupdf.Rect(line["bbox"])
+    span = line["spans"][0]
+    size = span["size"]
+    text_x = lb.x0
+    # The anchor's paragraph (its block); its first line carries the bullet, if any.
+    block_first = None
+    for b in page.get_text("rawdict")["blocks"]:
+        if b.get("type") == 0 and any(l2["bbox"] == line["bbox"] for l2 in b["lines"]):
+            block_first = pymupdf.Rect(b["lines"][0]["bbox"])
+    block_first = block_first or lb
+    text_x = min(text_x, block_first.x0)
+    gutter = 16 if change.get("bullet", True) else 0
+    # Column: left edge just left of the bullet, unless another column's text sits there.
+    left = text_x - gutter - 3
+    others = [pymupdf.Rect(l["bbox"]) for l in lines if pymupdf.Rect(l["bbox"]).x1 < left]
+    if others:
+        left = max(left, max(r.x1 for r in others) + 2)
+    # A column to the right: 3+ lines starting at the same x, past the anchor line.
+    col_right = page.rect.width
+    starts = {}
+    for l in lines:
+        r = pymupdf.Rect(l["bbox"])
+        if r.x0 > lb.x1 + 8:
+            starts.setdefault(round(r.x0), []).append(r)
+    groups = [x for x, rs in starts.items() if len(rs) >= 3]
+    if groups:
+        col_right = min(groups) - 4
+    col_lines = [pymupdf.Rect(l["bbox"]) for l in lines
+                 if left - 1 <= pymupdf.Rect(l["bbox"]).x0 < col_right]
+    right = min(max([r.x1 for r in col_lines] + [lb.x1]) + 1, col_right)
+    below = sorted([r for r in col_lines if r.y0 > lb.y1 - 1], key=lambda r: r.y0)
+    # Spacing: copy the gap between this item and the item above it (same indent).
+    above = [r for r in col_lines if r.y1 <= block_first.y0 + 1 and abs(r.x0 - block_first.x0) < 2]
+    if above:
+        para_gap = block_first.y0 - max(above, key=lambda r: r.y0).y0
+    elif below:
+        para_gap = below[0].y0 - lb.y0
+    else:
+        para_gap = (lb.y1 - lb.y0) * 1.3
+    if para_gap > size * 2.5 or para_gap < size:
+        para_gap = (lb.y1 - lb.y0) * 1.3
+    line_gap = (lb.y1 - lb.y0) * 1.05
+    f, buf, kind = font_for(doc, page, span, new)
+    wrapped = _wrap(new, f, size, right - text_x)
+    shift = para_gap + line_gap * (len(wrapped) - 1)
+    bottom = max([r.y1 for r in below] + [lb.y1])
+    if bottom + shift > page.rect.height - 18:
+        return {"status": "no_space", "detail": "No room left at the bottom of this column. Not applied."}
+    region_right = right + 4
+    # Include lines and shapes in this column (section rules, dots) so they move whole.
+    for d in page.get_drawings():
+        r = d["rect"]
+        if r.y0 > lb.y1 and r.y1 < bottom + 4 and r.x0 >= left - 1 and r.x1 <= col_right + 1 \
+                and r.width < (col_right - left) + 2:
+            region_right = max(region_right, r.x1 + 1)
+    region = pymupdf.Rect(left, lb.y1 + 0.5, min(col_right, region_right), bottom + 2)
+    if below:
+        snap = pymupdf.open()
+        snap.insert_pdf(doc, from_page=page.number, to_page=page.number)
+        bg = _bg_color(page, region)
+        page.add_redact_annot(region, fill=bg)
+        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE,
+                              graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
+                              text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+        page.show_pdf_page(region + (0, shift, 0, shift), snap, 0, clip=region)
+    alias = "cvt" + re.sub(r"[^A-Za-z0-9]", "", clean_name(span["font"]))[:20] + kind[:3]
+    kw = {"fontsize": size, "color": pymupdf.sRGB_to_pdf(span["color"])}
+    if buf:
+        page.insert_font(fontname=alias, fontbuffer=buf)
+        kw["fontname"] = alias
+    else:
+        kw["fontname"] = _base14_code(span)
+    base_y = span["origin"][1] + para_gap
+    if gutter:
+        # Copy whatever marks the first line of the anchor's paragraph (a bullet
+        # character or a drawn dot) to the new line.
+        snap2 = pymupdf.open()
+        snap2.insert_pdf(doc, from_page=page.number, to_page=page.number)
+        g = pymupdf.Rect(left, block_first.y0, text_x - 0.5, block_first.y1)
+        dy = (lb.y0 + para_gap) - block_first.y0
+        if g.width > 1:
+            page.show_pdf_page(g + (0, dy, 0, dy), snap2, 0, clip=g)
+    for i, wl in enumerate(wrapped):
+        page.insert_text((text_x, base_y + i * line_gap), wl, **kw)
+    status = {"embedded": "ok", "system": "ok_system_font", "fallback": "font_changed"}[kind]
+    return {"status": status, "detail": f"Added {len(wrapped)} line(s). Text below moved down {shift:.0f}pt."}
+
+
 def _base14_code(span):
     flags = span["flags"]
     base = "cour" if flags & 8 else ("tiro" if flags & 4 else "helv")
@@ -208,12 +337,18 @@ def main():
     check = os.path.join(out_dir, "check")
     render(doc, check, "before")
     results = []
+    # Swaps first, then added lines (which move text down).
+    changes = [c for c in changes if "find" in c] + [c for c in changes if "after" in c]
     for ch in changes:
         res = {"status": "not_found", "detail": "Not found on a single line."}
+        key = ch.get("find") or ch.get("after")
         for page in doc:
-            if ch["find"] not in page.get_text():
+            if key not in page.get_text().replace("\n", " ") and key not in page.get_text():
                 continue
-            res = apply_change(doc, page, ch, page_lines(page))
+            if "after" in ch:
+                res = apply_add(doc, page, ch)
+            else:
+                res = apply_change(doc, page, ch, page_lines(page))
             if res["status"] != "not_found":
                 res["page"] = page.number + 1
                 break
@@ -229,7 +364,8 @@ def main():
     text_after = "".join(p.get_text() for p in after)
     for r in results:
         if r["status"].startswith("ok") or r["status"] == "font_changed":
-            if r["replace"] not in text_after.replace("\n", " "):
+            want = r.get("replace") or r.get("add")
+            if " ".join(want.split()) not in " ".join(text_after.split()):
                 r["status"], r["detail"] = "verify_failed", "Replacement not found in the saved PDF text."
     print(json.dumps({"output": out_path, "check_images": check,
                       "pages_before": doc.page_count, "pages_after": after.page_count,
