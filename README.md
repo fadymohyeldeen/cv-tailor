@@ -2,7 +2,7 @@
 
 A free Claude skill that tailors your CV to a job description. It only rewords. It never adds skills, numbers or experience. You get your CV back as a PDF, in your own design and with the same file name.
 
-![Before and after: same facts, the job's words](assets/readme-before-after.png)
+![CV Tailor: match your CV to the job description](assets/readme-banner.png)
 
 Your CV says "React". The job says "React.js". The skill changes it to "React.js". That's it.
 
